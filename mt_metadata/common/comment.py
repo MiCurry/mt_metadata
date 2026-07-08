@@ -2,6 +2,7 @@
 # Imports
 # =====================================================
 from typing import Annotated
+import re
 from xml.etree import ElementTree as et
 
 import numpy as np
@@ -19,6 +20,13 @@ from typing_extensions import Self
 from mt_metadata.base import MetadataBase
 from mt_metadata.base.helpers import element_to_string
 from mt_metadata.common.mttime import MTime
+
+
+ISO_TS_RE = re.compile(
+    r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}'
+    r'(?:\.\d{1,9})?'           # optional fractional seconds (1..9)
+    r'(?:Z|[+-]\d{2}:\d{2})?$'  # optional timezone
+)
 
 
 # =====================================================
@@ -91,21 +99,42 @@ class Comment(MetadataBase):
     @model_validator(mode="after")
     def set_variables(self) -> Self:
         """
-        Validate that the value is a valid string.
+        Only split `value` on pipes if it matches either:
+          1) ts | author | text
+          2) ts | text
+        where `ts` looks like an ISO timestamp.
+        Otherwise leave the comment as-is.
         """
-        if self.value is not None:
-            if "|" in self.value:
-                parts = [ss.strip() for ss in self.value.split("|")]
-                self.value = parts[-1]
-                if len(parts) == 3:
-                    self.time_stamp = parts[0]
-                    self.author = parts[1]
-                elif len(parts) == 2:
-                    try:
-                        self.time_stamp = parts[0]
-                    except ValidationError:
-                        self.author = parts[0]
+        v = self.value
+        if not isinstance(v, str):
+            return self
+
+        s = v.strip()
+
+        # If author/time_stamp were already provided by the dict, do not re-parse.
+        if self.author is not None or (self.time_stamp is not None and not isinstance(self.time_stamp, str)):
+            return self
+
+        # Split and remove empty segments caused by '||'
+        parts = [p.strip() for p in s.split("|") if p.strip()]
+
+        # ts | author | text
+        if len(parts) == 3 and ISO_TS_RE.match(parts[0]):
+            self.time_stamp = parts[0]
+            self.author = parts[1]
+            self.value = parts[2]
+            return self
+
+        # ts | text
+        if len(parts) == 2 and ISO_TS_RE.match(parts[0]):
+            self.time_stamp = parts[0]
+            self.value = parts[1]
+            return self
+
+        # Anything else: treat pipes as literal content, leave as-is
+        self.value = s
         return self
+
 
     # need to override __eq__ to compare the values of the object
     # otherwise the __eq__ from MetadataBase will be used which

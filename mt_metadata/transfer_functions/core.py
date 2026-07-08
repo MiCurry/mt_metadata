@@ -2230,6 +2230,7 @@ class TF:
             emtfxml_obj.read(self._fn, get_elevation=get_elevation)
         if not isinstance(emtfxml_obj, EMTFXML):
             raise TypeError(f"Input must be a EMTFXML object not {type(emtfxml_obj)}")
+
         self.survey_metadata = emtfxml_obj.survey_metadata
         self.station_metadata = self.survey_metadata.stations[0]
 

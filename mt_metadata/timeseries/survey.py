@@ -1,6 +1,8 @@
 # =====================================================
 # Imports
 # =====================================================
+import re
+
 from collections import OrderedDict
 from typing import Annotated
 
@@ -331,6 +333,17 @@ class Survey(MetadataBase):
             },
         ),
     ]
+
+
+    @field_validator('id', mode='before')
+    @classmethod
+    def normalize_id(cls, v: str):
+        # Replace any character not in the allowed set with a hyphen
+        v = re.sub(r'[^a-zA-Z0-9_\- ]+', '-', str(v))
+        # Collapse runs of spaces/hyphens into a single hyphen; trim leading/trailing hyphens
+        v = re.sub(r'[-\s]+', '-', v).strip('-')
+        return v
+
 
     @field_validator("comments", mode="before")
     @classmethod
